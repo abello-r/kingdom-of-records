@@ -62,13 +62,22 @@ def nine_slice(src, w, h, cell=64):
     return out
 
 
+# The big kit ribbon is 320x128: left end (0-128), body (128-192), right end (192-320), the same
+# slices as .ribbon in main.css. Its front band spans x 96 to width - 96 and y 22 to about 106.
+RIBBON_END = 128
+RIBBON_BAND_INSET = 96
+RIBBON_BAND_MIDDLE = 64
+
+
 def ribbon(colour, width):
-    """The big kit ribbon (left end, body, right end; 128 px tall) stretched to `width`."""
+    """The big kit ribbon stretched to `width`, keeping both ends at their size."""
     src = Image.open(os.path.join(PUBLIC, 'assets', 'ui', f'ribbon-{colour}.png')).convert('RGBA')
-    out = Image.new('RGBA', (width, 128))
-    out.alpha_composite(src.crop((0, 0, 128, 128)), (0, 0))
-    out.alpha_composite(src.crop((128, 0, 256, 128)).resize((width - 256, 128), Image.NEAREST), (128, 0))
-    out.alpha_composite(src.crop((256, 0, 384, 128)), (width - 128, 0))
+    sw, sh = src.size
+    out = Image.new('RGBA', (width, sh))
+    out.alpha_composite(src.crop((0, 0, RIBBON_END, sh)), (0, 0))
+    body = src.crop((RIBBON_END, 0, sw - RIBBON_END, sh)).resize((width - 2 * RIBBON_END, sh), Image.NEAREST)
+    out.alpha_composite(body, (RIBBON_END, 0))
+    out.alpha_composite(src.crop((sw - RIBBON_END, 0, sw, sh)), (width - RIBBON_END, 0))
     return out
 
 
@@ -86,7 +95,7 @@ def image(title, lang, t):
     img.alpha_composite(nine_slice(paper, card[2] - card[0], card[3] - card[1]), card[:2])
     d = ImageDraw.Draw(img)
     cx = W // 2
-    lead, brand, sub, title_font, chip_font = ui(34), ui(46), ui(30), ui(56), mono(22)
+    lead, brand, sub, title_font, chip_font = ui(34), ui(46), ui(30), ui(50), mono(22)
 
     # Chips laid out in centred rows.
     chips = [c if isinstance(c, str) else c[lang] for c in title['chips']]
@@ -105,9 +114,11 @@ def image(title, lang, t):
     text(d, (cx, y), t['imageLead'], lead, PARCHMENT)
     text(d, (cx, y + 38), 'The Kingdom of Records', brand, (255, 243, 207), INK)
     name = title['name'][lang]
-    rw = max(520, int(d.textlength(name, font=title_font)) + 220)
+    # The band leaves 40 px of ribbon on each side of the name; the capitals sit in its vertical middle.
+    rw = max(520, int(d.textlength(name, font=title_font)) + 2 * (RIBBON_BAND_INSET + 40))
     img.alpha_composite(ribbon(title['ribbon'], rw), (cx - rw // 2, y + 96))
-    text(d, (cx, y + 96 + 50), name, title_font, PARCHMENT, (22, 28, 46, 140), anchor='mm')
+    cap = -d.textbbox((0, 0), 'E', font=title_font, anchor='ls')[1]
+    text(d, (cx, y + 96 + RIBBON_BAND_MIDDLE + cap // 2), name, title_font, PARCHMENT, (22, 28, 46, 140), anchor='ms')
     text(d, (cx, y + 96 + 128 - 6), t['imageSub'][title['id']], sub, (233, 217, 168))
     cy = y + 96 + 128 + 40
     for row in rows:
